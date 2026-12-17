@@ -1,0 +1,39 @@
+{
+  "name": "cafenexus",
+  "version": "0.1.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:mobile": "npm run start --workspace @cafenexus/mobile",
+    "dev:api": "npm run dev --workspace @cafenexus/api",
+    "start:api": "npm run start --workspace @cafenexus/api",
+    "build:api": "npm run build --workspace @cafenexus/api",
+    "typecheck:api": "npm run typecheck --workspace @cafenexus/api",
+    "db:up": "docker compose up -d db",
+    "db:down": "docker compose down",
+    "db:logs": "docker compose logs -f db",
+    "db:status": "docker compose ps db",
+    "prisma:validate": "npm run db:validate --workspace @cafenexus/api",
+    "prisma:generate": "npm run db:generate --workspace @cafenexus/api",
+    "prisma:migrate": "npm run db:migrate --workspace @cafenexus/api",
+    "prisma:studio": "npm run db:studio --workspace @cafenexus/api"
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "esbuild@0.28.2": true,
+    "prisma@7.10.1": true
+  },
+  "overrides": {
+    "@expo/fingerprint": {
+      "minimatch": "^11.0.13"
+    },
+    "@prisma/config": {
+      "effect": "3.22.1"
+    }
+  }
+}

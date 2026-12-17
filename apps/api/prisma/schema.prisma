@@ -1,0 +1,179 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  importFileExtension = "ts"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  SHOP_OWNER
+  PURCHASE_MANAGER
+  STAFF
+  AUDITOR
+}
+
+enum UserStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum BranchStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum DevicePlatform {
+  ANDROID
+  IOS
+}
+
+enum DeviceStatus {
+  PENDING
+  ACTIVE
+  REVOKED
+}
+
+enum DeviceAttestationStatus {
+  PENDING
+  VERIFIED
+  UNSUPPORTED
+  FAILED
+}
+
+model Branch {
+  id        String       @id @default(uuid()) @db.Uuid
+  code      String       @unique @db.VarChar(20)
+  name      String       @db.VarChar(120)
+  address   String?      @db.Text
+  phone     String?      @db.VarChar(30)
+  timezone  String       @default("Asia/Kolkata") @db.VarChar(64)
+  status    BranchStatus @default(ACTIVE)
+
+  users     User[]
+  auditLogs AuditLog[]
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([status])
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String     @unique @db.VarChar(320)
+  phone        String?    @unique @db.VarChar(30)
+  fullName     String     @db.VarChar(120)
+  passwordHash String     @db.VarChar(255)
+  role         UserRole
+  status       UserStatus @default(INVITED)
+
+  branchId String? @db.Uuid
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  devices      Device[]
+  sessions     RefreshSession[]
+  auditLogs    AuditLog[] @relation("AuditActor")
+
+  lastLoginAt DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([role, status])
+  @@index([branchId, status])
+}
+
+model Device {
+  id             String                  @id @default(uuid()) @db.Uuid
+  installationIdHash String              @unique @db.VarChar(128)
+  devicePublicKey String?                @db.Text
+  deviceName     String                  @db.VarChar(120)
+  platform       DevicePlatform
+  status         DeviceStatus            @default(PENDING)
+  attestation    DeviceAttestationStatus @default(PENDING)
+
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  sessions    RefreshSession[]
+  approvedAt  DateTime? @db.Timestamptz(3)
+  revokedAt   DateTime? @db.Timestamptz(3)
+  lastSeenAt  DateTime? @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@index([status, createdAt])
+  @@index([userId, status])
+}
+
+model RefreshSession {
+  id            String    @id @default(uuid()) @db.Uuid
+  tokenFamilyId String    @unique @default(uuid()) @db.Uuid
+
+  userId String @db.Uuid
+  user   User   @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  deviceId String @db.Uuid
+  device   Device @relation(fields: [deviceId], references: [id], onDelete: Restrict)
+
+  tokens     RefreshToken[]
+  expiresAt  DateTime  @db.Timestamptz(3)
+  lastUsedAt DateTime? @db.Timestamptz(3)
+  revokedAt  DateTime? @db.Timestamptz(3)
+  revokeReason String? @db.VarChar(255)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([userId, revokedAt])
+  @@index([deviceId, revokedAt])
+  @@index([expiresAt])
+}
+
+model RefreshToken {
+  id        String @id @default(uuid()) @db.Uuid
+  tokenHash String @unique @db.VarChar(128)
+
+  sessionId String         @db.Uuid
+  session   RefreshSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  replacedById String?        @unique @db.Uuid
+  replacedBy   RefreshToken?  @relation("TokenRotation", fields: [replacedById], references: [id], onDelete: SetNull)
+  replacedFrom RefreshToken?  @relation("TokenRotation")
+
+  expiresAt DateTime  @db.Timestamptz(3)
+  usedAt    DateTime? @db.Timestamptz(3)
+  revokedAt DateTime? @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+
+  @@index([sessionId, createdAt])
+}
+
+model AuditLog {
+  id         String  @id @default(uuid()) @db.Uuid
+  action     String  @db.VarChar(100)
+  entityType String  @db.VarChar(100)
+  entityId   String? @db.VarChar(100)
+
+  actorUserId String? @db.Uuid
+  actor       User?   @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  branchId String? @db.Uuid
+  branch   Branch? @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  oldValues Json? @db.JsonB
+  newValues Json? @db.JsonB
+  reason    String? @db.Text
+  ipAddress String? @db.VarChar(45)
+  userAgent String? @db.VarChar(512)
+
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([actorUserId, createdAt])
+  @@index([branchId, createdAt])
+  @@index([entityType, entityId])
+  @@index([action, createdAt])
+}
